@@ -55,6 +55,10 @@ export default function TodayPage({ onOpenReflection }: TodayPageProps) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editTitle, setEditTitle] = useState('');
   const [editNotes, setEditNotes] = useState('');
+  const [editCategory, setEditCategory] = useState<TaskCategory>('Personal');
+  const [editEffort, setEditEffort] = useState<TaskEffort>('Normal');
+  const [submitting, setSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   // Partition tasks cleanly
   const { yesterdayTasks, oneThing, upNextTasks, todayPending, notTodayTasks, completedToday } =
@@ -96,29 +100,49 @@ export default function TodayPage({ onOpenReflection }: TodayPageProps) {
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = title.trim();
-    if (!trimmed) return;
-    await addTask({
-      title: trimmed,
-      notes: notes.trim(),
-      category,
-      effort,
-      scheduled_date: todayStr,
-    });
-    setTitle('');
-    setNotes('');
-    setShowNotesInput(false);
+    if (!trimmed || submitting) return;
+    setSubmitting(true);
+    setErrorMsg(null);
+    try {
+      await addTask({
+        title: trimmed,
+        notes: notes.trim(),
+        category,
+        effort,
+        scheduled_date: todayStr,
+      });
+      setTitle('');
+      setNotes('');
+      setShowNotesInput(false);
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Failed to add task. Check connection.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const startEdit = (task: Task) => {
     setEditingId(task.id);
     setEditTitle(task.title);
     setEditNotes(task.notes);
+    setEditCategory(task.category);
+    setEditEffort(task.effort);
   };
 
   const saveEdit = async (id: string) => {
     if (!editTitle.trim()) return;
-    await updateTask(id, { title: editTitle.trim(), notes: editNotes.trim() });
-    setEditingId(null);
+    setErrorMsg(null);
+    try {
+      await updateTask(id, {
+        title: editTitle.trim(),
+        notes: editNotes.trim(),
+        category: editCategory,
+        effort: editEffort,
+      });
+      setEditingId(null);
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Failed to update task.');
+    }
   };
 
   const toggleComplete = async (task: Task) => {
@@ -161,6 +185,40 @@ export default function TodayPage({ onOpenReflection }: TodayPageProps) {
               rows={2}
               className="calm-input w-full resize-none"
             />
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <div className="flex flex-wrap items-center gap-1">
+                {CATEGORIES.map((cat) => (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => setEditCategory(cat)}
+                    className={`text-[11px] px-2 py-0.5 rounded-full border ${
+                      editCategory === cat
+                        ? CATEGORY_STYLES[cat] + ' font-medium ring-1 ring-sage/40'
+                        : 'border-sand dark:border-slatebg-border text-slate-400'
+                    }`}
+                  >
+                    {cat}
+                  </button>
+                ))}
+              </div>
+              <div className="flex items-center gap-1">
+                {EFFORTS.map((eff) => (
+                  <button
+                    key={eff}
+                    type="button"
+                    onClick={() => setEditEffort(eff)}
+                    className={`text-[11px] px-2 py-0.5 rounded-full ${
+                      editEffort === eff
+                        ? EFFORT_STYLES[eff] + ' font-medium ring-1 ring-sand dark:ring-slate-600'
+                        : 'text-slate-400'
+                    }`}
+                  >
+                    {eff}
+                  </button>
+                ))}
+              </div>
+            </div>
             <div className="flex justify-end gap-2">
               <button
                 type="button"
@@ -429,12 +487,16 @@ export default function TodayPage({ onOpenReflection }: TodayPageProps) {
           </button>
           <button
             type="submit"
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-sage hover:bg-sage-dark text-white text-sm font-medium transition-colors"
+            disabled={submitting}
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-sage hover:bg-sage-dark text-white text-sm font-medium transition-colors disabled:opacity-60"
           >
             <Plus size={16} />
-            Add
+            {submitting ? 'Adding...' : 'Add'}
           </button>
         </div>
+        {errorMsg && (
+          <p className="text-xs text-rose-600 dark:text-rose-400 font-medium">{errorMsg}</p>
+        )}
 
         {showNotesInput && (
           <textarea

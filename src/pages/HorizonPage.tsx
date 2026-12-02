@@ -10,6 +10,7 @@ import {
   Compass,
   Sparkles,
   RotateCcw,
+  Edit3,
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { Goal, GoalLane } from '../types';
@@ -58,6 +59,11 @@ export default function HorizonPage() {
   const [milestoneInputs, setMilestoneInputs] = useState<Record<string, string>>({});
   const [draggedGoalId, setDraggedGoalId] = useState<string | null>(null);
   const [showArchived, setShowArchived] = useState(false);
+  const [editingGoalId, setEditingGoalId] = useState<string | null>(null);
+  const [editGoalTitle, setEditGoalTitle] = useState('');
+  const [editGoalWhy, setEditGoalWhy] = useState('');
+  const [editGoalDesc, setEditGoalDesc] = useState('');
+  const [editGoalDate, setEditGoalDate] = useState('');
 
   const activeGoals = useMemo(() => goals.filter((g) => !g.archived), [goals]);
   const archivedGoals = useMemo(() => goals.filter((g) => g.archived), [goals]);
@@ -99,12 +105,86 @@ export default function HorizonPage() {
     });
   };
 
+  const startEditGoal = (g: Goal) => {
+    setEditingGoalId(g.id);
+    setEditGoalTitle(g.title);
+    setEditGoalWhy(g.why);
+    setEditGoalDesc(g.description);
+    setEditGoalDate(g.target_date);
+    setExpandedIds((prev) => ({ ...prev, [g.id]: true }));
+  };
+
+  const saveEditGoal = async (id: string) => {
+    if (!editGoalTitle.trim()) return;
+    await updateGoal(id, {
+      title: editGoalTitle.trim(),
+      why: editGoalWhy.trim(),
+      description: editGoalDesc.trim(),
+      target_date: editGoalDate,
+    });
+    setEditingGoalId(null);
+  };
+
   const renderGoalCard = (goal: Goal) => {
     const goalMilestones = milestones.filter((m) => m.goal_id === goal.id);
     const completedCount = goalMilestones.filter((m) => m.completed).length;
     const totalCount = goalMilestones.length;
     const pct = totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 0;
     const isExpanded = expandedIds[goal.id] ?? false;
+    const isEditing = editingGoalId === goal.id;
+
+    if (isEditing) {
+      return (
+        <div key={goal.id} className="calm-card p-4 space-y-2.5">
+          <input
+            type="text"
+            value={editGoalTitle}
+            onChange={(e) => setEditGoalTitle(e.target.value)}
+            placeholder="Goal title"
+            className="calm-input w-full"
+            autoFocus
+          />
+          <input
+            type="text"
+            value={editGoalWhy}
+            onChange={(e) => setEditGoalWhy(e.target.value)}
+            placeholder="Why this matters"
+            className="calm-input w-full text-xs"
+          />
+          <textarea
+            value={editGoalDesc}
+            onChange={(e) => setEditGoalDesc(e.target.value)}
+            placeholder="Description or notes..."
+            rows={2}
+            className="calm-input w-full text-xs resize-none"
+          />
+          {goal.lane !== 'someday' && (
+            <input
+              type="date"
+              value={editGoalDate}
+              onChange={(e) => setEditGoalDate(e.target.value)}
+              className="calm-input w-full text-xs"
+            />
+          )}
+          <div className="flex justify-end gap-2 pt-1">
+            <button
+              type="button"
+              onClick={() => setEditingGoalId(null)}
+              className="px-3 py-1 text-xs rounded-lg text-slate-500 hover:bg-linen dark:hover:bg-slatebg"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={() => saveEditGoal(goal.id)}
+              className="px-3 py-1 text-xs rounded-lg bg-sage text-white font-medium hover:bg-sage-dark"
+            >
+              Save
+            </button>
+          </div>
+        </div>
+      );
+    }
 
     return (
       <div
@@ -133,6 +213,14 @@ export default function HorizonPage() {
           </button>
 
           <div className="flex items-center gap-1 shrink-0">
+            <button
+              type="button"
+              onClick={() => startEditGoal(goal)}
+              title="Edit goal"
+              className="p-1 text-slate-400 hover:text-sage-dark rounded-lg"
+            >
+              <Edit3 size={14} />
+            </button>
             <button
               type="button"
               onClick={() => updateGoal(goal.id, { archived: true })}
