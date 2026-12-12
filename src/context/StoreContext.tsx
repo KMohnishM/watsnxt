@@ -2,6 +2,7 @@ import React, { createContext, useContext, useEffect, useState, useCallback, use
 import { createRealtimeClient } from '@neon/realtime/client';
 import { api, getAuthToken, setAuthToken } from '../lib/api';
 import { playGentleChime } from '../lib/sound';
+import { showLocalNotification } from '../lib/push';
 import {
   FocusMode,
   FocusSession,
@@ -337,6 +338,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     ) {
       completionHandledRef.current = true;
       playGentleChime();
+      showLocalNotification('Focus Session Complete', 'Your timer finished. Take a calm breath.');
       const startedIso = timer.sessionStartedIso || new Date(Date.now() - timer.durationSec * 1000).toISOString();
       const endedIso = new Date().toISOString();
       const dur = timer.durationSec;

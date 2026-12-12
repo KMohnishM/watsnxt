@@ -14,6 +14,7 @@ import {
   StickyNote,
   ArrowRight,
   Edit3,
+  Bell,
 } from 'lucide-react';
 import { getLocalDateStr, useStore } from '../context/StoreContext';
 import { Task, TaskCategory, TaskEffort } from '../types';
@@ -45,6 +46,7 @@ export default function TodayPage({ onOpenReflection }: TodayPageProps) {
   const [title, setTitle] = useState('');
   const [notes, setNotes] = useState('');
   const [showNotesInput, setShowNotesInput] = useState(false);
+  const [reminderTime, setReminderTime] = useState('');
   const [category, setCategory] = useState<TaskCategory>('Personal');
   const [effort, setEffort] = useState<TaskEffort>('Normal');
   const [filterCategory, setFilterCategory] = useState<TaskCategory | 'All'>('All');
@@ -57,6 +59,7 @@ export default function TodayPage({ onOpenReflection }: TodayPageProps) {
   const [editNotes, setEditNotes] = useState('');
   const [editCategory, setEditCategory] = useState<TaskCategory>('Personal');
   const [editEffort, setEditEffort] = useState<TaskEffort>('Normal');
+  const [editReminderTime, setEditReminderTime] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -104,15 +107,20 @@ export default function TodayPage({ onOpenReflection }: TodayPageProps) {
     setSubmitting(true);
     setErrorMsg(null);
     try {
+      const reminderIso = reminderTime
+        ? new Date(`${todayStr}T${reminderTime}:00`).toISOString()
+        : '';
       await addTask({
         title: trimmed,
         notes: notes.trim(),
         category,
         effort,
         scheduled_date: todayStr,
+        reminder_at: reminderIso,
       });
       setTitle('');
       setNotes('');
+      setReminderTime('');
       setShowNotesInput(false);
     } catch (err: any) {
       setErrorMsg(err?.message || 'Failed to add task. Check connection.');
@@ -127,17 +135,33 @@ export default function TodayPage({ onOpenReflection }: TodayPageProps) {
     setEditNotes(task.notes);
     setEditCategory(task.category);
     setEditEffort(task.effort);
+    if (task.reminder_at) {
+      const d = new Date(task.reminder_at);
+      if (!isNaN(d.getTime())) {
+        setEditReminderTime(
+          `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+        );
+      } else {
+        setEditReminderTime('');
+      }
+    } else {
+      setEditReminderTime('');
+    }
   };
 
   const saveEdit = async (id: string) => {
     if (!editTitle.trim()) return;
     setErrorMsg(null);
     try {
+      const reminderIso = editReminderTime
+        ? new Date(`${todayStr}T${editReminderTime}:00`).toISOString()
+        : '';
       await updateTask(id, {
         title: editTitle.trim(),
         notes: editNotes.trim(),
         category: editCategory,
         effort: editEffort,
+        reminder_at: reminderIso,
       });
       setEditingId(null);
     } catch (err: any) {
@@ -218,6 +242,15 @@ export default function TodayPage({ onOpenReflection }: TodayPageProps) {
                   </button>
                 ))}
               </div>
+              <label className="inline-flex items-center gap-1 text-[11px] text-slate-400">
+                <Bell size={12} />
+                <input
+                  type="time"
+                  value={editReminderTime}
+                  onChange={(e) => setEditReminderTime(e.target.value)}
+                  className="calm-input py-0.5 px-2 text-[11px]"
+                />
+              </label>
             </div>
             <div className="flex justify-end gap-2">
               <button
@@ -272,6 +305,15 @@ export default function TodayPage({ onOpenReflection }: TodayPageProps) {
                 >
                   {task.effort}
                 </span>
+                {task.reminder_at && (
+                  <span className="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full bg-sky-soft dark:bg-sky-pastel/15 text-sky-900 dark:text-sky-pastel">
+                    <Bell size={10} />
+                    {new Date(task.reminder_at).toLocaleTimeString([], {
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    })}
+                  </span>
+                )}
               </div>
               {task.notes && (
                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 whitespace-pre-wrap">
@@ -527,21 +569,35 @@ export default function TodayPage({ onOpenReflection }: TodayPageProps) {
               </button>
             ))}
           </div>
-          <div className="flex items-center gap-1">
-            {EFFORTS.map((eff) => (
-              <button
-                key={eff}
-                type="button"
-                onClick={() => setEffort(eff)}
-                className={`text-xs px-2.5 py-1 rounded-full transition-all ${
-                  effort === eff
-                    ? EFFORT_STYLES[eff] + ' font-medium ring-1 ring-sand dark:ring-slate-600'
-                    : 'text-slate-400 hover:text-slate-600'
-                }`}
-              >
-                {eff}
-              </button>
-            ))}
+          <div className="flex flex-wrap items-center gap-2">
+            <label
+              title="Optional reminder time"
+              className="inline-flex items-center gap-1 text-xs text-slate-400"
+            >
+              <Bell size={13} />
+              <input
+                type="time"
+                value={reminderTime}
+                onChange={(e) => setReminderTime(e.target.value)}
+                className="calm-input py-1 px-2 text-xs"
+              />
+            </label>
+            <div className="flex items-center gap-1">
+              {EFFORTS.map((eff) => (
+                <button
+                  key={eff}
+                  type="button"
+                  onClick={() => setEffort(eff)}
+                  className={`text-xs px-2.5 py-1 rounded-full transition-all ${
+                    effort === eff
+                      ? EFFORT_STYLES[eff] + ' font-medium ring-1 ring-sand dark:ring-slate-600'
+                      : 'text-slate-400 hover:text-slate-600'
+                  }`}
+                >
+                  {eff}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
       </form>

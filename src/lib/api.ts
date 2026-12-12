@@ -91,4 +91,14 @@ export const api = {
 
   importState: (payload: Partial<AppStatePayload>) =>
     request<{ ok: boolean }>('/import', { method: 'POST', body: JSON.stringify(payload) }),
+
+  getVapidPublicKey: () => request<{ publicKey: string }>('/push/public-key'),
+  subscribePush: (sub: PushSubscriptionJSON) =>
+    request<{ ok: boolean }>('/push/subscribe', { method: 'POST', body: JSON.stringify(sub) }),
+  unsubscribePush: (endpoint: string) =>
+    request<{ ok: boolean }>('/push/unsubscribe', {
+      method: 'POST',
+      body: JSON.stringify({ endpoint }),
+    }),
+  testPush: () => request<{ sent: number; total?: number }>('/push/test', { method: 'POST' }),
 };

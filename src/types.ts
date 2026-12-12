@@ -15,6 +15,8 @@ export interface Task {
   completed_at: string | null;
   sort_order: number;
   created_at: string;
+  reminder_at?: string;
+  reminder_sent?: boolean;
 }
 
 export type GoalLane = 'month' | 'quarter' | 'someday';
@@ -29,6 +31,8 @@ export interface Goal {
   archived: boolean;
   sort_order: number;
   created_at: string;
+  reminder_at?: string;
+  reminder_sent?: boolean;
 }
 
 export interface Milestone {
@@ -38,6 +42,8 @@ export interface Milestone {
   completed: boolean;
   sort_order: number;
   created_at: string;
+  reminder_at?: string;
+  reminder_sent?: boolean;
 }
 
 export type FocusMode = 'countdown' | 'stopwatch';

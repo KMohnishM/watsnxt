@@ -3,6 +3,7 @@ import { cors } from 'hono/cors';
 import { createRealtime, rawSql } from '@neon/realtime/server';
 import { ensureSchema, getDbName, getSql } from './db.js';
 import { signToken, verifyPassword, verifyToken } from './auth.js';
+import { getVapidPublicKey, sendPushToAll } from './push.js';
 
 export const app = new Hono().basePath('/api');
 
@@ -158,7 +159,7 @@ app.post('/tasks', async (c) => {
   }
 
   const rows = await sql`
-    INSERT INTO tasks (id, title, notes, status, category, effort, is_one_thing, is_up_next, scheduled_date, completed_at, sort_order, created_at)
+    INSERT INTO tasks (id, title, notes, status, category, effort, is_one_thing, is_up_next, scheduled_date, completed_at, sort_order, created_at, reminder_at, reminder_sent)
     VALUES (
       ${id},
       ${body.title},
@@ -171,7 +172,9 @@ app.post('/tasks', async (c) => {
       ${body.scheduled_date ?? ''},
       ${body.completed_at ?? null},
       ${body.sort_order ?? 0},
-      ${body.created_at ?? now}
+      ${body.created_at ?? now},
+      ${body.reminder_at ?? ''},
+      ${Boolean(body.reminder_sent)}
     )
     RETURNING *
   `;
@@ -201,6 +204,14 @@ app.patch('/tasks/:id', async (c) => {
     completedAt = null;
   }
 
+  const nextReminderAt = body.reminder_at !== undefined ? body.reminder_at : cur.reminder_at;
+  const nextReminderSent =
+    body.reminder_at !== undefined && body.reminder_at !== cur.reminder_at
+      ? false
+      : body.reminder_sent !== undefined
+      ? Boolean(body.reminder_sent)
+      : cur.reminder_sent;
+
   const rows = await sql`
     UPDATE tasks SET
       title = ${body.title ?? cur.title},
@@ -212,7 +223,9 @@ app.patch('/tasks/:id', async (c) => {
       is_up_next = ${body.is_up_next !== undefined ? Boolean(body.is_up_next) : cur.is_up_next},
       scheduled_date = ${body.scheduled_date !== undefined ? body.scheduled_date : cur.scheduled_date},
       completed_at = ${completedAt},
-      sort_order = ${body.sort_order ?? cur.sort_order}
+      sort_order = ${body.sort_order ?? cur.sort_order},
+      reminder_at = ${nextReminderAt},
+      reminder_sent = ${nextReminderSent}
     WHERE id = ${id}
     RETURNING *
   `;
@@ -445,4 +458,41 @@ app.post('/import', async (c) => {
     }
   }
   return c.json({ ok: true });
+});
+
+// PUSH NOTIFICATIONS & REMINDERS
+app.get('/push/public-key', (c) => {
+  return c.json({ publicKey: getVapidPublicKey() });
+});
+
+app.post('/push/subscribe', async (c) => {
+  const body = await c.req.json();
+  const sql = getSql();
+  if (!body?.endpoint || !body?.keys) {
+    return c.json({ error: 'Invalid subscription' }, 400);
+  }
+  await sql`
+    INSERT INTO push_subscriptions (endpoint, keys_json, created_at)
+    VALUES (${body.endpoint}, ${JSON.stringify(body.keys)}, ${new Date().toISOString()})
+    ON CONFLICT (endpoint) DO UPDATE SET keys_json = EXCLUDED.keys_json
+  `;
+  return c.json({ ok: true });
+});
+
+app.post('/push/unsubscribe', async (c) => {
+  const body = await c.req.json().catch(() => ({}));
+  const sql = getSql();
+  if (body?.endpoint) {
+    await sql`DELETE FROM push_subscriptions WHERE endpoint = ${body.endpoint}`;
+  }
+  return c.json({ ok: true });
+});
+
+app.post('/push/test', async (c) => {
+  const result = await sendPushToAll({
+    title: 'watsnxt',
+    body: 'Notifications are active on this device.',
+    url: '/',
+  });
+  return c.json(result);
 });
