@@ -8,14 +8,31 @@ import {
   Task,
 } from '../types';
 
+const TOKEN_KEY = 'watsnxt_token_v1';
+
+export function getAuthToken(): string | null {
+  return localStorage.getItem(TOKEN_KEY);
+}
+
+export function setAuthToken(token: string | null) {
+  if (token) localStorage.setItem(TOKEN_KEY, token);
+  else localStorage.removeItem(TOKEN_KEY);
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const token = getAuthToken();
   const res = await fetch(`/api${path}`, {
     ...init,
     headers: {
       'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...(init?.headers ?? {}),
     },
   });
+  if (res.status === 401 && !path.startsWith('/auth/login')) {
+    setAuthToken(null);
+    window.dispatchEvent(new Event('watsnxt:unauthorized'));
+  }
   if (!res.ok) {
     const text = await res.text().catch(() => res.statusText);
     throw new Error(text || `Request failed: ${res.status}`);
@@ -24,6 +41,12 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
+  login: (password: string) =>
+    request<{ token: string; expiresAt: string }>('/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ password }),
+    }),
+  checkAuth: () => request<{ authenticated: boolean }>('/auth/check'),
   getState: () => request<AppStatePayload>('/state'),
   getRealtimeSeal: () =>
     request<{ enabled: boolean; url: string | null; queries: Record<string, unknown> }>('/realtime/seal'),

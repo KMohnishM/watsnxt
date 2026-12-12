@@ -20,9 +20,19 @@ import TimelineDrawer from './components/TimelineDrawer';
 import ReflectionModal from './components/ReflectionModal';
 import CommandPalette from './components/CommandPalette';
 import SettingsModal from './components/SettingsModal';
+import PasscodeGate from './components/PasscodeGate';
 
 function WatsNxtShell() {
-  const { theme, toggleTheme, parkingLot, realtimeStatus, timer, displaySeconds } = useStore();
+  const {
+    authChecking,
+    isAuthenticated,
+    theme,
+    toggleTheme,
+    parkingLot,
+    realtimeStatus,
+    timer,
+    displaySeconds,
+  } = useStore();
   const [activeTab, setActiveTab] = useState<ActiveTab>('today');
   const [parkingOpen, setParkingOpen] = useState(false);
   const [timelineOpen, setTimelineOpen] = useState(false);
@@ -54,6 +64,18 @@ function WatsNxtShell() {
           displaySeconds % 60
         ).padStart(2, '0')}`
       : null;
+
+  if (authChecking) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-linen dark:bg-slatebg">
+        <div className="w-6 h-6 rounded-full border-2 border-sage border-t-transparent animate-spin" />
+      </div>
+    );
+  }
+
+  if (!isAuthenticated) {
+    return <PasscodeGate />;
+  }
 
   return (
     <div className="min-h-screen flex flex-col bg-linen dark:bg-slatebg text-slate-800 dark:text-slate-100">

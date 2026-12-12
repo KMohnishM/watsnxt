@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { X, Download, Upload, Database, Radio } from 'lucide-react';
+import { X, Download, Upload, Database, Radio, Lock } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 
 interface Props {
@@ -8,7 +8,7 @@ interface Props {
 }
 
 export default function SettingsModal({ open, onClose }: Props) {
-  const { exportJson, importJson, realtimeStatus } = useStore();
+  const { exportJson, importJson, realtimeStatus, logout } = useStore();
   const fileRef = useRef<HTMLInputElement | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
 
@@ -82,6 +82,17 @@ export default function SettingsModal({ open, onClose }: Props) {
             className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-sand dark:border-slatebg-border hover:bg-linen dark:hover:bg-slatebg text-sm font-medium transition-colors"
           >
             <Upload size={16} /> Import JSON Backup
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              onClose();
+              logout();
+            }}
+            className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-rose-200 dark:border-rose-900/50 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 text-sm font-medium transition-colors"
+          >
+            <Lock size={15} /> Lock App
           </button>
 
           {statusMsg && <p className="text-xs text-sage-dark dark:text-sage text-center">{statusMsg}</p>}

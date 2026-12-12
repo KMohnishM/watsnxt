@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { createRealtime, rawSql } from '@neon/realtime/server';
 import { ensureSchema, getDbName, getSql } from './db.js';
+import { signToken, verifyPassword, verifyToken } from './auth.js';
 
 export const app = new Hono().basePath('/api');
 
@@ -13,11 +14,30 @@ app.onError((err, c) => {
 });
 
 app.use('*', async (c, next) => {
-  if (c.req.path === '/api/health') {
+  if (c.req.path === '/api/health' || c.req.path === '/api/auth/login') {
     return next();
+  }
+  const authHeader = c.req.header('Authorization') || '';
+  const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+  if (!token || !verifyToken(token)) {
+    return c.json({ error: 'Unauthorized' }, 401);
   }
   await ensureSchema();
   return next();
+});
+
+app.post('/auth/login', async (c) => {
+  const body = await c.req.json().catch(() => ({}));
+  const password = String(body?.password ?? '');
+  if (!password || !verifyPassword(password)) {
+    return c.json({ error: 'Invalid passcode' }, 401);
+  }
+  const { token, expiresAt } = signToken();
+  return c.json({ token, expiresAt });
+});
+
+app.get('/auth/check', (c) => {
+  return c.json({ authenticated: true });
 });
 
 app.get('/health', async (c) => {

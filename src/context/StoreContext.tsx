@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useEffect, useState, useCallback, useRef } from 'react';
 import { createRealtimeClient } from '@neon/realtime/client';
-import { api } from '../lib/api';
+import { api, getAuthToken, setAuthToken } from '../lib/api';
 import { playGentleChime } from '../lib/sound';
 import {
   FocusMode,
@@ -53,6 +53,10 @@ function loadTimer(): TimerState {
 
 interface StoreContextValue {
   loading: boolean;
+  authChecking: boolean;
+  isAuthenticated: boolean;
+  login: (password: string) => Promise<void>;
+  logout: () => void;
   realtimeStatus: 'connecting' | 'live' | 'offline';
   theme: 'light' | 'dark';
   toggleTheme: () => void;
@@ -105,6 +109,8 @@ interface StoreContextValue {
 const StoreContext = createContext<StoreContextValue | null>(null);
 
 export function StoreProvider({ children }: { children: React.ReactNode }) {
+  const [authChecking, setAuthChecking] = useState(true);
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [loading, setLoading] = useState(true);
   const [realtimeStatus, setRealtimeStatus] = useState<'connecting' | 'live' | 'offline'>('connecting');
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
@@ -161,6 +167,45 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
+    const token = getAuthToken();
+    if (!token) {
+      setIsAuthenticated(false);
+      setAuthChecking(false);
+      setLoading(false);
+      return;
+    }
+    api
+      .checkAuth()
+      .then(() => setIsAuthenticated(true))
+      .catch(() => {
+        setAuthToken(null);
+        setIsAuthenticated(false);
+      })
+      .finally(() => setAuthChecking(false));
+  }, []);
+
+  useEffect(() => {
+    const onUnauthorized = () => {
+      setIsAuthenticated(false);
+    };
+    window.addEventListener('watsnxt:unauthorized', onUnauthorized);
+    return () => window.removeEventListener('watsnxt:unauthorized', onUnauthorized);
+  }, []);
+
+  const login = useCallback(async (password: string) => {
+    const res = await api.login(password);
+    setAuthToken(res.token);
+    setIsAuthenticated(true);
+  }, []);
+
+  const logout = useCallback(() => {
+    setAuthToken(null);
+    setIsAuthenticated(false);
+    localStorage.removeItem(CACHE_STORAGE_KEY);
+  }, []);
+
+  useEffect(() => {
+    if (!isAuthenticated) return;
     try {
       const cached = localStorage.getItem(CACHE_STORAGE_KEY);
       if (cached) {
@@ -177,10 +222,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       // Ignore invalid cache
     }
     refreshAll();
-  }, [refreshAll]);
+  }, [isAuthenticated, refreshAll]);
 
   // Connect Neon Realtime Live SQL Subscriptions
   useEffect(() => {
+    if (!isAuthenticated) return;
     let cancelled = false;
     let client: ReturnType<typeof createRealtimeClient> | null = null;
     const unsubs: Array<() => void> = [];
@@ -243,7 +289,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       unsubs.forEach((fn) => fn());
       client?.close();
     };
-  }, []);
+  }, [isAuthenticated]);
 
   // Persist timer to localStorage
   useEffect(() => {
@@ -553,6 +599,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     <StoreContext.Provider
       value={{
         loading,
+        authChecking,
+        isAuthenticated,
+        login,
+        logout,
         realtimeStatus,
         theme,
         toggleTheme,
