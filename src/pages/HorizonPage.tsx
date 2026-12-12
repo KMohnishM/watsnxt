@@ -343,7 +343,7 @@ export default function HorizonPage() {
                     setMilestoneInputs((prev) => ({ ...prev, [goal.id]: e.target.value }))
                   }
                   placeholder="Add milestone step..."
-                  className="calm-input flex-1 py-1.5 px-2.5 text-xs"
+                  className="calm-input flex-1 min-w-0 py-1.5 px-2.5 text-xs"
                 />
                 <button
                   type="submit"
@@ -406,7 +406,7 @@ export default function HorizonPage() {
             className="calm-input w-full resize-none"
           />
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               {LANES.map((l) => (
                 <button
                   key={l.id}

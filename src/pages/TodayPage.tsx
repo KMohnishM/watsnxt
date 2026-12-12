@@ -465,34 +465,36 @@ export default function TodayPage({ onOpenReflection }: TodayPageProps) {
 
       {/* Quick Capture */}
       <form onSubmit={handleAdd} className="calm-card p-4 space-y-3">
-        <div className="flex gap-2">
+        <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
           <input
             type="text"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             placeholder="Capture a task for today..."
-            className="calm-input flex-1"
+            className="calm-input flex-1 min-w-0 w-full sm:w-auto"
           />
-          <button
-            type="button"
-            onClick={() => setShowNotesInput((s) => !s)}
-            title="Add task note"
-            className={`p-2.5 rounded-xl border transition-colors ${
-              showNotesInput
-                ? 'bg-sage-soft border-sage text-sage-dark'
-                : 'border-sand dark:border-slatebg-border text-slate-400 hover:text-slate-600'
-            }`}
-          >
-            <StickyNote size={16} />
-          </button>
-          <button
-            type="submit"
-            disabled={submitting}
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-sage hover:bg-sage-dark text-white text-sm font-medium transition-colors disabled:opacity-60"
-          >
-            <Plus size={16} />
-            {submitting ? 'Adding...' : 'Add'}
-          </button>
+          <div className="flex items-center gap-2 shrink-0 ml-auto sm:ml-0">
+            <button
+              type="button"
+              onClick={() => setShowNotesInput((s) => !s)}
+              title="Add task note"
+              className={`p-2.5 rounded-xl border transition-colors shrink-0 ${
+                showNotesInput
+                  ? 'bg-sage-soft border-sage text-sage-dark'
+                  : 'border-sand dark:border-slatebg-border text-slate-400 hover:text-slate-600'
+              }`}
+            >
+              <StickyNote size={16} />
+            </button>
+            <button
+              type="submit"
+              disabled={submitting}
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-sage hover:bg-sage-dark text-white text-sm font-medium transition-colors disabled:opacity-60 shrink-0"
+            >
+              <Plus size={16} />
+              {submitting ? 'Adding...' : 'Add'}
+            </button>
+          </div>
         </div>
         {errorMsg && (
           <p className="text-xs text-rose-600 dark:text-rose-400 font-medium">{errorMsg}</p>

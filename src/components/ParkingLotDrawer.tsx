@@ -46,12 +46,12 @@ export default function ParkingLotDrawer({ open, onClose }: Props) {
             value={content}
             onChange={(e) => setContent(e.target.value)}
             placeholder="Park a thought, reminder, or idea..."
-            className="calm-input flex-1"
+            className="calm-input flex-1 min-w-0"
             autoFocus
           />
           <button
             type="submit"
-            className="px-3.5 py-2 rounded-xl bg-sage hover:bg-sage-dark text-white text-sm font-medium inline-flex items-center gap-1"
+            className="px-3.5 py-2 rounded-xl bg-sage hover:bg-sage-dark text-white text-sm font-medium inline-flex items-center gap-1 shrink-0"
           >
             <Plus size={15} /> Park
           </button>
