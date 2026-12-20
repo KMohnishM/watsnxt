@@ -5,7 +5,7 @@ import {
   Compass,
   Search,
   Bookmark,
-  History,
+  CalendarDays,
   Sun,
   Moon,
   Settings,
@@ -159,10 +159,10 @@ function WatsNxtShell() {
             <button
               type="button"
               onClick={() => setTimelineOpen(true)}
-              title="Personal Timeline"
+              title="Calendar & Timeline"
               className="p-2 rounded-xl bg-white/80 dark:bg-slatebg-card border border-sand dark:border-slatebg-border text-slate-500 hover:text-sage-dark hover:border-sage transition-colors"
             >
-              <History size={16} />
+              <CalendarDays size={16} />
             </button>
 
             <button

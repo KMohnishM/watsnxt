@@ -1,5 +1,14 @@
 import React, { useMemo, useState } from 'react';
-import { X, CheckCircle2, Clock, History } from 'lucide-react';
+import {
+  X,
+  CheckCircle2,
+  Clock,
+  CalendarDays,
+  ChevronLeft,
+  ChevronRight,
+  MoonStar,
+  Calendar,
+} from 'lucide-react';
 import { getLocalDateStr, useStore } from '../context/StoreContext';
 
 interface Props {
@@ -7,57 +16,155 @@ interface Props {
   onClose: () => void;
 }
 
-export default function TimelineDrawer({ open, onClose }: Props) {
-  const { tasks, focusSessions } = useStore();
-  const [selectedDate, setSelectedDate] = useState(() => getLocalDateStr());
+const WEEKDAYS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
 
-  const events = useMemo(() => {
-    const items: { id: string; time: string; timestamp: number; type: 'task' | 'focus'; title: string; subtitle: string }[] = [];
+export default function TimelineDrawer({ open, onClose }: Props) {
+  const { tasks, focusSessions, reflections } = useStore();
+  const todayStr = getLocalDateStr();
+  const [selectedDate, setSelectedDate] = useState(() => todayStr);
+  const [viewMonth, setViewMonth] = useState(() => {
+    const d = new Date();
+    return new Date(d.getFullYear(), d.getMonth(), 1);
+  });
+
+  // Aggregate daily activity & scheduled counts across all dates
+  const dayStats = useMemo(() => {
+    const map = new Map<
+      string,
+      { completed: number; focusMinutes: number; scheduled: number }
+    >();
+
+    const ensure = (dateStr: string) => {
+      let cur = map.get(dateStr);
+      if (!cur) {
+        cur = { completed: 0, focusMinutes: 0, scheduled: 0 };
+        map.set(dateStr, cur);
+      }
+      return cur;
+    };
 
     tasks.forEach((t) => {
-      if (t.status === 'completed' && t.completed_at?.startsWith(selectedDate)) {
-        const dt = new Date(t.completed_at);
-        items.push({
-          id: `task-${t.id}`,
-          time: dt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-          timestamp: dt.getTime(),
-          type: 'task',
-          title: t.title,
-          subtitle: `${t.category} · ${t.effort}`,
-        });
+      if (t.status === 'completed' && t.completed_at) {
+        const d = t.completed_at.slice(0, 10);
+        ensure(d).completed += 1;
+      } else if (t.status === 'pending' && t.scheduled_date) {
+        ensure(t.scheduled_date).scheduled += 1;
       }
     });
 
     focusSessions.forEach((s) => {
       const endIso = s.ended_at || s.created_at;
-      if (endIso.startsWith(selectedDate)) {
-        const dt = new Date(endIso);
-        const mins = Math.max(1, Math.round(s.duration_seconds / 60));
-        items.push({
-          id: `focus-${s.id}`,
-          time: dt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-          timestamp: dt.getTime(),
-          type: 'focus',
-          title: `${mins}m Focus Session`,
-          subtitle: s.mode === 'countdown' ? 'Countdown' : 'Stopwatch',
-        });
-      }
+      const d = endIso.slice(0, 10);
+      ensure(d).focusMinutes += Math.round(s.duration_seconds / 60);
     });
 
-    return items.sort((a, b) => b.timestamp - a.timestamp);
-  }, [tasks, focusSessions, selectedDate]);
+    return map;
+  }, [tasks, focusSessions]);
+
+  // Build calendar cells for viewMonth
+  const calendarCells = useMemo(() => {
+    const year = viewMonth.getFullYear();
+    const month = viewMonth.getMonth();
+    const firstDayOfWeek = new Date(year, month, 1).getDay();
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
+
+    const cells: Array<{ day: number | null; dateStr: string | null }> = [];
+    for (let i = 0; i < firstDayOfWeek; i++) {
+      cells.push({ day: null, dateStr: null });
+    }
+    for (let d = 1; d <= daysInMonth; d++) {
+      const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(d).padStart(
+        2,
+        '0'
+      )}`;
+      cells.push({ day: d, dateStr });
+    }
+    return cells;
+  }, [viewMonth]);
+
+  // Events & scheduled tasks for selectedDate
+  const { events, scheduledForDay, reflectionForDay, dayCompletedCount, dayFocusMins } =
+    useMemo(() => {
+      const items: {
+        id: string;
+        time: string;
+        timestamp: number;
+        type: 'task' | 'focus';
+        title: string;
+        subtitle: string;
+      }[] = [];
+
+      let completedCnt = 0;
+      let focusSec = 0;
+
+      tasks.forEach((t) => {
+        if (t.status === 'completed' && t.completed_at?.startsWith(selectedDate)) {
+          completedCnt++;
+          const dt = new Date(t.completed_at);
+          items.push({
+            id: `task-${t.id}`,
+            time: dt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+            timestamp: dt.getTime(),
+            type: 'task',
+            title: t.title,
+            subtitle: `${t.category} · ${t.effort}`,
+          });
+        }
+      });
+
+      focusSessions.forEach((s) => {
+        const endIso = s.ended_at || s.created_at;
+        if (endIso.startsWith(selectedDate)) {
+          focusSec += s.duration_seconds;
+          const dt = new Date(endIso);
+          const mins = Math.max(1, Math.round(s.duration_seconds / 60));
+          items.push({
+            id: `focus-${s.id}`,
+            time: dt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+            timestamp: dt.getTime(),
+            type: 'focus',
+            title: `${mins}m Focus Session`,
+            subtitle: s.mode === 'countdown' ? 'Countdown' : 'Stopwatch',
+          });
+        }
+      });
+
+      const scheduled = tasks.filter(
+        (t) => t.status === 'pending' && t.scheduled_date === selectedDate
+      );
+      const refl = reflections.find((r) => r.date === selectedDate) ?? null;
+
+      return {
+        events: items.sort((a, b) => b.timestamp - a.timestamp),
+        scheduledForDay: scheduled,
+        reflectionForDay: refl,
+        dayCompletedCount: completedCnt,
+        dayFocusMins: Math.round(focusSec / 60),
+      };
+    }, [tasks, focusSessions, reflections, selectedDate]);
 
   if (!open) return null;
 
+  const shiftMonth = (delta: number) => {
+    setViewMonth((prev) => new Date(prev.getFullYear(), prev.getMonth() + delta, 1));
+  };
+
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/30 backdrop-blur-xs">
-      <div className="w-full max-w-md bg-linen dark:bg-slatebg border-l border-sand dark:border-slatebg-border h-full flex flex-col shadow-2xl">
+    <div
+      className="fixed inset-0 z-50 flex justify-end bg-slate-900/30 backdrop-blur-xs"
+      onClick={onClose}
+    >
+      <div
+        className="w-full max-w-md bg-linen dark:bg-slatebg border-l border-sand dark:border-slatebg-border h-full flex flex-col shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Header */}
         <div className="p-5 border-b border-sand dark:border-slatebg-border flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <History size={18} className="text-sage-dark dark:text-sage" />
+            <CalendarDays size={18} className="text-sage-dark dark:text-sage" />
             <div>
-              <h2 className="text-base font-semibold">Personal Timeline</h2>
-              <p className="text-xs text-slate-400">How your day unfolded</p>
+              <h2 className="text-base font-semibold">Calendar &amp; Timeline</h2>
+              <p className="text-xs text-slate-400">Click any date to inspect your day</p>
             </div>
           </div>
           <button
@@ -69,23 +176,163 @@ export default function TimelineDrawer({ open, onClose }: Props) {
           </button>
         </div>
 
-        <div className="p-4 border-b border-sand/70 dark:border-slatebg-border flex items-center justify-between">
-          <span className="text-xs font-medium text-slate-500">Date</span>
-          <input
-            type="date"
-            value={selectedDate}
-            onChange={(e) => setSelectedDate(e.target.value)}
-            className="calm-input py-1.5 px-3 text-xs"
-          />
+        {/* Month Calendar with Activity Bubbles */}
+        <div className="p-4 border-b border-sand/70 dark:border-slatebg-border space-y-3 bg-white/40 dark:bg-slatebg-card/40">
+          <div className="flex items-center justify-between">
+            <button
+              type="button"
+              onClick={() => shiftMonth(-1)}
+              className="p-1.5 rounded-lg hover:bg-linen dark:hover:bg-slatebg text-slate-500"
+            >
+              <ChevronLeft size={16} />
+            </button>
+            <span className="text-sm font-semibold">
+              {viewMonth.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}
+            </span>
+            <button
+              type="button"
+              onClick={() => shiftMonth(1)}
+              className="p-1.5 rounded-lg hover:bg-linen dark:hover:bg-slatebg text-slate-500"
+            >
+              <ChevronRight size={16} />
+            </button>
+          </div>
+
+          <div className="grid grid-cols-7 gap-1 text-center">
+            {WEEKDAYS.map((w) => (
+              <span key={w} className="text-[10px] font-medium text-slate-400 py-1">
+                {w}
+              </span>
+            ))}
+
+            {calendarCells.map((cell, idx) => {
+              if (!cell.day || !cell.dateStr) {
+                return <div key={`empty-${idx}`} className="h-9" />;
+              }
+              const stat = dayStats.get(cell.dateStr);
+              const score = (stat?.completed ?? 0) * 20 + (stat?.focusMinutes ?? 0);
+              const hasScheduled = (stat?.scheduled ?? 0) > 0;
+              const isSelected = selectedDate === cell.dateStr;
+              const isToday = todayStr === cell.dateStr;
+
+              // Pastel bubble intensity based on work done
+              let bubbleClass = 'hover:bg-linen dark:hover:bg-slatebg text-slate-600 dark:text-slate-300';
+              if (score >= 60) {
+                bubbleClass = 'bg-sage text-white font-semibold shadow-xs';
+              } else if (score >= 25) {
+                bubbleClass =
+                  'bg-mint text-teal-950 dark:bg-sage/45 dark:text-white font-medium';
+              } else if (score > 0) {
+                bubbleClass =
+                  'bg-sage-soft text-emerald-900 dark:bg-sage/20 dark:text-sage font-medium border border-sage/30';
+              }
+
+              return (
+                <button
+                  key={cell.dateStr}
+                  type="button"
+                  onClick={() => setSelectedDate(cell.dateStr!)}
+                  title={
+                    score > 0
+                      ? `${stat?.completed ?? 0} tasks, ${stat?.focusMinutes ?? 0}m focus`
+                      : hasScheduled
+                      ? `${stat?.scheduled} scheduled`
+                      : cell.dateStr
+                  }
+                  className="relative h-9 flex items-center justify-center"
+                >
+                  <span
+                    className={`w-8 h-8 rounded-full flex items-center justify-center text-xs transition-all ${bubbleClass} ${
+                      isSelected ? 'ring-2 ring-slate-800 dark:ring-white ring-offset-1 ring-offset-linen dark:ring-offset-slatebg' : ''
+                    } ${isToday && !isSelected ? 'ring-1 ring-sage-dark' : ''}`}
+                  >
+                    {cell.day}
+                  </span>
+                  {hasScheduled && (
+                    <span className="absolute bottom-0.5 w-1.5 h-1.5 rounded-full bg-amber-400 dark:bg-butter" />
+                  )}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Calm Legend */}
+          <div className="flex items-center justify-between text-[10px] text-slate-400 pt-1">
+            <div className="flex items-center gap-1.5">
+              <span>Work bubble:</span>
+              <span className="w-2.5 h-2.5 rounded-full bg-sage-soft border border-sage/30 inline-block" />
+              <span className="w-2.5 h-2.5 rounded-full bg-mint inline-block" />
+              <span className="w-2.5 h-2.5 rounded-full bg-sage inline-block" />
+              <span>More</span>
+            </div>
+            <div className="flex items-center gap-1">
+              <span className="w-1.5 h-1.5 rounded-full bg-amber-400 dark:bg-butter inline-block" />
+              <span>Scheduled</span>
+            </div>
+          </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-5">
+        {/* Selected Day Details */}
+        <div className="flex-1 overflow-y-auto p-5 space-y-4">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+              {new Date(`${selectedDate}T00:00:00`).toLocaleDateString(undefined, {
+                weekday: 'short',
+                month: 'short',
+                day: 'numeric',
+              })}
+            </span>
+            <div className="flex items-center gap-2 text-[11px]">
+              <span className="px-2 py-0.5 rounded-full bg-mint-soft dark:bg-mint/15 text-teal-900 dark:text-mint font-medium">
+                {dayCompletedCount} done
+              </span>
+              <span className="px-2 py-0.5 rounded-full bg-sky-soft dark:bg-sky-pastel/15 text-sky-900 dark:text-sky-pastel font-medium">
+                {dayFocusMins}m focus
+              </span>
+            </div>
+          </div>
+
+          {/* Scheduled Tasks for Selected Date */}
+          {scheduledForDay.length > 0 && (
+            <div className="space-y-1.5">
+              <h3 className="inline-flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-amber-700 dark:text-butter">
+                <Calendar size={12} /> Scheduled ({scheduledForDay.length})
+              </h3>
+              {scheduledForDay.map((t) => (
+                <div key={t.id} className="calm-card px-3 py-2 text-xs flex items-center justify-between gap-2">
+                  <span className="font-medium truncate">{t.title}</span>
+                  <span className="text-slate-400 shrink-0">{t.category}</span>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* Reflection for Selected Date */}
+          {reflectionForDay && (reflectionForDay.notes || reflectionForDay.mood) && (
+            <div className="calm-card p-3 space-y-1 bg-sage-soft/40 dark:bg-sage/10 border-sage/30">
+              <div className="flex items-center justify-between text-[11px] text-sage-dark dark:text-sage font-medium">
+                <span className="inline-flex items-center gap-1">
+                  <MoonStar size={12} /> Reflection
+                </span>
+                <span className="capitalize">{reflectionForDay.mood}</span>
+              </div>
+              {reflectionForDay.notes && (
+                <p className="text-xs text-slate-600 dark:text-slate-300 whitespace-pre-wrap">
+                  {reflectionForDay.notes}
+                </p>
+              )}
+            </div>
+          )}
+
+          {/* Chronological Timeline */}
           {events.length === 0 ? (
-            <div className="text-center text-xs text-slate-400 py-12">
-              No completed tasks or focus sessions logged on {selectedDate}.
+            <div className="text-center text-xs text-slate-400 py-6">
+              {scheduledForDay.length === 0
+                ? 'No completed tasks or focus sessions logged on this day.'
+                : 'No completed activity logged yet for this date.'}
             </div>
           ) : (
-            <div className="relative pl-6 space-y-4 before:content-[''] before:absolute before:left-2.5 before:top-2 before:bottom-2 before:w-px before:bg-sand dark:before:bg-slatebg-border">
+            <div className="relative pl-6 space-y-3 before:content-[''] before:absolute before:left-2.5 before:top-2 before:bottom-2 before:w-px before:bg-sand dark:before:bg-slatebg-border">
               {events.map((ev) => (
                 <div key={ev.id} className="relative">
                   <span
