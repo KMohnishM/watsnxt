@@ -210,21 +210,23 @@ export default function TimelineDrawer({ open, onClose }: Props) {
                 return <div key={`empty-${idx}`} className="h-9" />;
               }
               const stat = dayStats.get(cell.dateStr);
-              const score = (stat?.completed ?? 0) * 20 + (stat?.focusMinutes ?? 0);
+              const score = (stat?.completed ?? 0) * 10 + (stat?.focusMinutes ?? 0);
               const hasScheduled = (stat?.scheduled ?? 0) > 0;
               const isSelected = selectedDate === cell.dateStr;
               const isToday = todayStr === cell.dateStr;
 
-              // Pastel bubble intensity based on work done
-              let bubbleClass = 'hover:bg-linen dark:hover:bg-slatebg text-slate-600 dark:text-slate-300';
+              // Glossy / glass scaling bubble based on work done
+              let bubbleClass =
+                'w-8 h-8 hover:bg-linen dark:hover:bg-slatebg text-slate-600 dark:text-slate-300';
               if (score >= 60) {
-                bubbleClass = 'bg-sage text-white font-semibold shadow-xs';
+                bubbleClass =
+                  'w-8 h-8 bg-gradient-to-b from-sage/90 to-sage-dark/95 text-white font-semibold backdrop-blur-md border border-white/40 dark:border-white/20 shadow-[inset_0_1px_2px_rgba(255,255,255,0.55),0_3px_8px_rgba(127,166,138,0.35)]';
               } else if (score >= 25) {
                 bubbleClass =
-                  'bg-mint text-teal-950 dark:bg-sage/45 dark:text-white font-medium';
+                  'w-7 h-7 bg-mint/75 dark:bg-sage/45 text-teal-950 dark:text-white font-medium backdrop-blur-sm border border-white/60 dark:border-sage/50 shadow-[inset_0_1px_2px_rgba(255,255,255,0.75),0_2px_6px_rgba(127,166,138,0.2)]';
               } else if (score > 0) {
                 bubbleClass =
-                  'bg-sage-soft text-emerald-900 dark:bg-sage/20 dark:text-sage font-medium border border-sage/30';
+                  'w-6 h-6 bg-sage/20 dark:bg-sage/20 text-emerald-900 dark:text-sage font-medium backdrop-blur-sm border border-sage/35 shadow-[inset_0_1px_1px_rgba(255,255,255,0.65)]';
               }
 
               return (
@@ -239,10 +241,10 @@ export default function TimelineDrawer({ open, onClose }: Props) {
                       ? `${stat?.scheduled} scheduled`
                       : cell.dateStr
                   }
-                  className="relative h-9 flex items-center justify-center"
+                  className="relative h-10 flex items-center justify-center"
                 >
                   <span
-                    className={`w-8 h-8 rounded-full flex items-center justify-center text-xs transition-all ${bubbleClass} ${
+                    className={`rounded-full flex items-center justify-center text-xs transition-all ${bubbleClass} ${
                       isSelected ? 'ring-2 ring-slate-800 dark:ring-white ring-offset-1 ring-offset-linen dark:ring-offset-slatebg' : ''
                     } ${isToday && !isSelected ? 'ring-1 ring-sage-dark' : ''}`}
                   >
@@ -260,9 +262,9 @@ export default function TimelineDrawer({ open, onClose }: Props) {
           <div className="flex items-center justify-between text-[10px] text-slate-400 pt-1">
             <div className="flex items-center gap-1.5">
               <span>Work bubble:</span>
-              <span className="w-2.5 h-2.5 rounded-full bg-sage-soft border border-sage/30 inline-block" />
-              <span className="w-2.5 h-2.5 rounded-full bg-mint inline-block" />
-              <span className="w-2.5 h-2.5 rounded-full bg-sage inline-block" />
+              <span className="w-2 h-2 rounded-full bg-sage/20 border border-sage/35 inline-block" />
+              <span className="w-3 h-3 rounded-full bg-mint/80 border border-white/60 shadow-xs inline-block" />
+              <span className="w-3.5 h-3.5 rounded-full bg-gradient-to-b from-sage/90 to-sage-dark/95 border border-white/40 shadow-xs inline-block" />
               <span>More</span>
             </div>
             <div className="flex items-center gap-1">
