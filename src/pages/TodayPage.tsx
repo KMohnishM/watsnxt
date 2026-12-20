@@ -15,6 +15,7 @@ import {
   ArrowRight,
   Edit3,
   Bell,
+  Calendar,
 } from 'lucide-react';
 import { getLocalDateStr, useStore } from '../context/StoreContext';
 import { Task, TaskCategory, TaskEffort } from '../types';
@@ -42,16 +43,23 @@ interface TodayPageProps {
 export default function TodayPage({ onOpenReflection }: TodayPageProps) {
   const { tasks, addTask, updateTask, deleteTask } = useStore();
   const todayStr = getLocalDateStr();
+  const tomorrowStr = useMemo(() => {
+    const d = new Date();
+    d.setDate(d.getDate() + 1);
+    return getLocalDateStr(d);
+  }, []);
 
   const [title, setTitle] = useState('');
   const [notes, setNotes] = useState('');
   const [showNotesInput, setShowNotesInput] = useState(false);
+  const [scheduleDate, setScheduleDate] = useState(todayStr);
   const [reminderTime, setReminderTime] = useState('');
   const [category, setCategory] = useState<TaskCategory>('Personal');
   const [effort, setEffort] = useState<TaskEffort>('Normal');
   const [filterCategory, setFilterCategory] = useState<TaskCategory | 'All'>('All');
 
   const [showYesterday, setShowYesterday] = useState(true);
+  const [showUpcoming, setShowUpcoming] = useState(false);
   const [showNotToday, setShowNotToday] = useState(false);
   const [showCompleted, setShowCompleted] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -59,12 +67,13 @@ export default function TodayPage({ onOpenReflection }: TodayPageProps) {
   const [editNotes, setEditNotes] = useState('');
   const [editCategory, setEditCategory] = useState<TaskCategory>('Personal');
   const [editEffort, setEditEffort] = useState<TaskEffort>('Normal');
+  const [editScheduledDate, setEditScheduledDate] = useState(todayStr);
   const [editReminderTime, setEditReminderTime] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   // Partition tasks cleanly
-  const { yesterdayTasks, oneThing, upNextTasks, todayPending, notTodayTasks, completedToday } =
+  const { yesterdayTasks, oneThing, upNextTasks, todayPending, upcomingTasks, notTodayTasks, completedToday } =
     useMemo(() => {
       const pending = tasks.filter((t) => t.status === 'pending');
       const yesterday = pending.filter(
@@ -79,6 +88,9 @@ export default function TodayPage({ onOpenReflection }: TodayPageProps) {
       const one = filteredToday.find((t) => t.is_one_thing) ?? null;
       const upNext = filteredToday.filter((t) => t.is_up_next && !t.is_one_thing).slice(0, 3);
       const rest = filteredToday.filter((t) => !t.is_one_thing && !upNext.some((u) => u.id === t.id));
+      const upcoming = pending
+        .filter((t) => t.scheduled_date > todayStr)
+        .sort((a, b) => a.scheduled_date.localeCompare(b.scheduled_date));
       const notToday = pending.filter((t) => t.scheduled_date === '');
       const doneToday = tasks.filter(
         (t) =>
@@ -91,6 +103,7 @@ export default function TodayPage({ onOpenReflection }: TodayPageProps) {
         oneThing: one,
         upNextTasks: upNext,
         todayPending: rest,
+        upcomingTasks: upcoming,
         notTodayTasks: notToday,
         completedToday: doneToday,
       };
@@ -107,20 +120,22 @@ export default function TodayPage({ onOpenReflection }: TodayPageProps) {
     setSubmitting(true);
     setErrorMsg(null);
     try {
+      const targetDate = scheduleDate || todayStr;
       const reminderIso = reminderTime
-        ? new Date(`${todayStr}T${reminderTime}:00`).toISOString()
+        ? new Date(`${targetDate}T${reminderTime}:00`).toISOString()
         : '';
       await addTask({
         title: trimmed,
         notes: notes.trim(),
         category,
         effort,
-        scheduled_date: todayStr,
+        scheduled_date: targetDate,
         reminder_at: reminderIso,
       });
       setTitle('');
       setNotes('');
       setReminderTime('');
+      setScheduleDate(todayStr);
       setShowNotesInput(false);
     } catch (err: any) {
       setErrorMsg(err?.message || 'Failed to add task. Check connection.');
@@ -135,6 +150,7 @@ export default function TodayPage({ onOpenReflection }: TodayPageProps) {
     setEditNotes(task.notes);
     setEditCategory(task.category);
     setEditEffort(task.effort);
+    setEditScheduledDate(task.scheduled_date || todayStr);
     if (task.reminder_at) {
       const d = new Date(task.reminder_at);
       if (!isNaN(d.getTime())) {
@@ -153,14 +169,16 @@ export default function TodayPage({ onOpenReflection }: TodayPageProps) {
     if (!editTitle.trim()) return;
     setErrorMsg(null);
     try {
+      const targetDate = editScheduledDate || todayStr;
       const reminderIso = editReminderTime
-        ? new Date(`${todayStr}T${editReminderTime}:00`).toISOString()
+        ? new Date(`${targetDate}T${editReminderTime}:00`).toISOString()
         : '';
       await updateTask(id, {
         title: editTitle.trim(),
         notes: editNotes.trim(),
         category: editCategory,
         effort: editEffort,
+        scheduled_date: targetDate,
         reminder_at: reminderIso,
       });
       setEditingId(null);
@@ -242,6 +260,15 @@ export default function TodayPage({ onOpenReflection }: TodayPageProps) {
                   </button>
                 ))}
               </div>
+              <label className="inline-flex items-center gap-1 text-[11px] text-slate-400">
+                <Calendar size={12} />
+                <input
+                  type="date"
+                  value={editScheduledDate}
+                  onChange={(e) => setEditScheduledDate(e.target.value)}
+                  className="calm-input py-0.5 px-2 text-[11px]"
+                />
+              </label>
               <label className="inline-flex items-center gap-1 text-[11px] text-slate-400">
                 <Bell size={12} />
                 <input
@@ -570,6 +597,38 @@ export default function TodayPage({ onOpenReflection }: TodayPageProps) {
             ))}
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex items-center gap-1 bg-linen dark:bg-slatebg rounded-full p-0.5 border border-sand dark:border-slatebg-border">
+              <button
+                type="button"
+                onClick={() => setScheduleDate(todayStr)}
+                className={`text-xs px-2.5 py-0.5 rounded-full transition-colors ${
+                  scheduleDate === todayStr
+                    ? 'bg-sage text-white font-medium'
+                    : 'text-slate-500 hover:text-slate-700'
+                }`}
+              >
+                Today
+              </button>
+              <button
+                type="button"
+                onClick={() => setScheduleDate(tomorrowStr)}
+                className={`text-xs px-2.5 py-0.5 rounded-full transition-colors ${
+                  scheduleDate === tomorrowStr
+                    ? 'bg-sage text-white font-medium'
+                    : 'text-slate-500 hover:text-slate-700'
+                }`}
+              >
+                Tomorrow
+              </button>
+              <input
+                type="date"
+                value={scheduleDate}
+                min={todayStr}
+                onChange={(e) => setScheduleDate(e.target.value || todayStr)}
+                title="Pick any date"
+                className="bg-transparent text-xs px-1.5 py-0.5 text-slate-500 dark:text-slate-300 focus:outline-none cursor-pointer"
+              />
+            </div>
             <label
               title="Optional reminder time"
               className="inline-flex items-center gap-1 text-xs text-slate-400"
@@ -660,6 +719,81 @@ export default function TodayPage({ onOpenReflection }: TodayPageProps) {
           <div className="space-y-2">{todayPending.map((t) => renderTaskRow(t, 'normal'))}</div>
         )}
       </section>
+
+      {/* Upcoming (Scheduled for Tomorrow / Future Dates) */}
+      {upcomingTasks.length > 0 && (
+        <section className="pt-2">
+          <button
+            type="button"
+            onClick={() => setShowUpcoming((s) => !s)}
+            className="flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-slate-700 dark:hover:text-slate-300"
+          >
+            {showUpcoming ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+            Upcoming ({upcomingTasks.length})
+          </button>
+          {showUpcoming && (
+            <div className="mt-2 space-y-2">
+              {upcomingTasks.map((t) => {
+                const isTomorrow = t.scheduled_date === tomorrowStr;
+                const dateLabel = isTomorrow
+                  ? 'Tomorrow'
+                  : new Date(`${t.scheduled_date}T00:00:00`).toLocaleDateString(undefined, {
+                      weekday: 'short',
+                      month: 'short',
+                      day: 'numeric',
+                    });
+                return (
+                  <div
+                    key={t.id}
+                    className="calm-card px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2"
+                  >
+                    <div className="flex flex-wrap items-center gap-2 min-w-0">
+                      <span className="text-[11px] px-2 py-0.5 rounded-full bg-butter-soft dark:bg-butter/15 text-amber-800 dark:text-butter font-medium">
+                        {dateLabel}
+                      </span>
+                      <span className="text-sm text-slate-700 dark:text-slate-200 truncate">
+                        {t.title}
+                      </span>
+                      <span
+                        className={`text-[11px] px-2 py-0.5 rounded-full border ${
+                          CATEGORY_STYLES[t.category]
+                        }`}
+                      >
+                        {t.category}
+                      </span>
+                      {t.reminder_at && (
+                        <span className="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full bg-sky-soft dark:bg-sky-pastel/15 text-sky-900 dark:text-sky-pastel">
+                          <Bell size={10} />
+                          {new Date(t.reminder_at).toLocaleTimeString([], {
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })}
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => updateTask(t.id, { scheduled_date: todayStr })}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 text-xs rounded-lg bg-sage-soft dark:bg-sage/20 text-sage-dark dark:text-sage hover:bg-sage hover:text-white transition-colors"
+                      >
+                        Move to Today <ArrowRight size={12} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => deleteTask(t.id)}
+                        className="p-1 text-slate-400 hover:text-rose-600"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      )}
 
       {/* Not Today (Parked tasks removed from today's commitments without deletion) */}
       {notTodayTasks.length > 0 && (
