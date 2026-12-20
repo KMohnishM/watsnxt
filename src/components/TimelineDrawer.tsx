@@ -8,6 +8,7 @@ import {
   ChevronRight,
   MoonStar,
   Calendar,
+  Compass,
 } from 'lucide-react';
 import { getLocalDateStr, useStore } from '../context/StoreContext';
 
@@ -17,9 +18,14 @@ interface Props {
 }
 
 const WEEKDAYS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
+const LANE_LABELS: Record<string, string> = {
+  month: 'This Month',
+  quarter: 'This Quarter',
+  someday: 'Someday',
+};
 
 export default function TimelineDrawer({ open, onClose }: Props) {
-  const { tasks, focusSessions, reflections } = useStore();
+  const { tasks, goals, focusSessions, reflections } = useStore();
   const todayStr = getLocalDateStr();
   const [selectedDate, setSelectedDate] = useState(() => todayStr);
   const [viewMonth, setViewMonth] = useState(() => {
@@ -27,17 +33,17 @@ export default function TimelineDrawer({ open, onClose }: Props) {
     return new Date(d.getFullYear(), d.getMonth(), 1);
   });
 
-  // Aggregate daily activity & scheduled counts across all dates
+  // Aggregate daily activity, scheduled tasks, & horizon target dates across all dates
   const dayStats = useMemo(() => {
     const map = new Map<
       string,
-      { completed: number; focusMinutes: number; scheduled: number }
+      { completed: number; focusMinutes: number; scheduled: number; horizon: number }
     >();
 
     const ensure = (dateStr: string) => {
       let cur = map.get(dateStr);
       if (!cur) {
-        cur = { completed: 0, focusMinutes: 0, scheduled: 0 };
+        cur = { completed: 0, focusMinutes: 0, scheduled: 0, horizon: 0 };
         map.set(dateStr, cur);
       }
       return cur;
@@ -52,6 +58,12 @@ export default function TimelineDrawer({ open, onClose }: Props) {
       }
     });
 
+    goals.forEach((g) => {
+      if (!g.archived && g.target_date) {
+        ensure(g.target_date).horizon += 1;
+      }
+    });
+
     focusSessions.forEach((s) => {
       const endIso = s.ended_at || s.created_at;
       const d = endIso.slice(0, 10);
@@ -59,7 +71,7 @@ export default function TimelineDrawer({ open, onClose }: Props) {
     });
 
     return map;
-  }, [tasks, focusSessions]);
+  }, [tasks, goals, focusSessions]);
 
   // Build calendar cells for viewMonth
   const calendarCells = useMemo(() => {
@@ -82,9 +94,15 @@ export default function TimelineDrawer({ open, onClose }: Props) {
     return cells;
   }, [viewMonth]);
 
-  // Events & scheduled tasks for selectedDate
-  const { events, scheduledForDay, reflectionForDay, dayCompletedCount, dayFocusMins } =
-    useMemo(() => {
+  // Events, scheduled tasks, & horizon goals for selectedDate
+  const {
+    events,
+    scheduledForDay,
+    horizonForDay,
+    reflectionForDay,
+    dayCompletedCount,
+    dayFocusMins,
+  } = useMemo(() => {
       const items: {
         id: string;
         time: string;
@@ -132,16 +150,20 @@ export default function TimelineDrawer({ open, onClose }: Props) {
       const scheduled = tasks.filter(
         (t) => t.status === 'pending' && t.scheduled_date === selectedDate
       );
+      const horizon = goals.filter(
+        (g) => !g.archived && g.target_date === selectedDate
+      );
       const refl = reflections.find((r) => r.date === selectedDate) ?? null;
 
       return {
         events: items.sort((a, b) => b.timestamp - a.timestamp),
         scheduledForDay: scheduled,
+        horizonForDay: horizon,
         reflectionForDay: refl,
         dayCompletedCount: completedCnt,
         dayFocusMins: Math.round(focusSec / 60),
       };
-    }, [tasks, focusSessions, reflections, selectedDate]);
+    }, [tasks, goals, focusSessions, reflections, selectedDate]);
 
   if (!open) return null;
 
@@ -212,6 +234,7 @@ export default function TimelineDrawer({ open, onClose }: Props) {
               const stat = dayStats.get(cell.dateStr);
               const score = (stat?.completed ?? 0) * 10 + (stat?.focusMinutes ?? 0);
               const hasScheduled = (stat?.scheduled ?? 0) > 0;
+              const hasHorizon = (stat?.horizon ?? 0) > 0;
               const isSelected = selectedDate === cell.dateStr;
               const isToday = todayStr === cell.dateStr;
 
@@ -235,11 +258,15 @@ export default function TimelineDrawer({ open, onClose }: Props) {
                   type="button"
                   onClick={() => setSelectedDate(cell.dateStr!)}
                   title={
-                    score > 0
-                      ? `${stat?.completed ?? 0} tasks, ${stat?.focusMinutes ?? 0}m focus`
-                      : hasScheduled
-                      ? `${stat?.scheduled} scheduled`
-                      : cell.dateStr
+                    [
+                      score > 0
+                        ? `${stat?.completed ?? 0} tasks, ${stat?.focusMinutes ?? 0}m focus`
+                        : '',
+                      hasScheduled ? `${stat?.scheduled} scheduled` : '',
+                      hasHorizon ? `${stat?.horizon} horizon` : '',
+                    ]
+                      .filter(Boolean)
+                      .join(' · ') || cell.dateStr
                   }
                   className="relative h-10 flex items-center justify-center"
                 >
@@ -250,8 +277,15 @@ export default function TimelineDrawer({ open, onClose }: Props) {
                   >
                     {cell.day}
                   </span>
-                  {hasScheduled && (
-                    <span className="absolute bottom-0.5 w-1.5 h-1.5 rounded-full bg-amber-400 dark:bg-butter" />
+                  {(hasScheduled || hasHorizon) && (
+                    <span className="absolute bottom-0.5 flex items-center gap-0.5">
+                      {hasScheduled && (
+                        <span className="w-1.5 h-1.5 rounded-full bg-amber-400 dark:bg-butter" />
+                      )}
+                      {hasHorizon && (
+                        <span className="w-1.5 h-1.5 rounded-full bg-sky-400 dark:bg-sky-pastel" />
+                      )}
+                    </span>
                   )}
                 </button>
               );
@@ -267,9 +301,15 @@ export default function TimelineDrawer({ open, onClose }: Props) {
               <span className="w-3.5 h-3.5 rounded-full bg-gradient-to-b from-sage/90 to-sage-dark/95 border border-white/40 shadow-xs inline-block" />
               <span>More</span>
             </div>
-            <div className="flex items-center gap-1">
-              <span className="w-1.5 h-1.5 rounded-full bg-amber-400 dark:bg-butter inline-block" />
-              <span>Scheduled</span>
+            <div className="flex items-center gap-2.5">
+              <div className="flex items-center gap-1">
+                <span className="w-1.5 h-1.5 rounded-full bg-amber-400 dark:bg-butter inline-block" />
+                <span>Scheduled</span>
+              </div>
+              <div className="flex items-center gap-1">
+                <span className="w-1.5 h-1.5 rounded-full bg-sky-400 dark:bg-sky-pastel inline-block" />
+                <span>Horizon</span>
+              </div>
             </div>
           </div>
         </div>
@@ -309,6 +349,21 @@ export default function TimelineDrawer({ open, onClose }: Props) {
             </div>
           )}
 
+          {/* Horizon Target Dates for Selected Date */}
+          {horizonForDay.length > 0 && (
+            <div className="space-y-1.5">
+              <h3 className="inline-flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-sky-700 dark:text-sky-pastel">
+                <Compass size={12} /> Horizon ({horizonForDay.length})
+              </h3>
+              {horizonForDay.map((g) => (
+                <div key={g.id} className="calm-card px-3 py-2 text-xs flex items-center justify-between gap-2">
+                  <span className="font-medium truncate">{g.title}</span>
+                  <span className="text-slate-400 shrink-0">{LANE_LABELS[g.lane] ?? g.lane}</span>
+                </div>
+              ))}
+            </div>
+          )}
+
           {/* Reflection for Selected Date */}
           {reflectionForDay && (reflectionForDay.notes || reflectionForDay.mood) && (
             <div className="calm-card p-3 space-y-1 bg-sage-soft/40 dark:bg-sage/10 border-sage/30">
@@ -329,7 +384,7 @@ export default function TimelineDrawer({ open, onClose }: Props) {
           {/* Chronological Timeline */}
           {events.length === 0 ? (
             <div className="text-center text-xs text-slate-400 py-6">
-              {scheduledForDay.length === 0
+              {scheduledForDay.length === 0 && horizonForDay.length === 0
                 ? 'No completed tasks or focus sessions logged on this day.'
                 : 'No completed activity logged yet for this date.'}
             </div>
